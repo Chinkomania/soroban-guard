@@ -34,17 +34,22 @@ cargo run -- <PATH>...
 
 ```text
 soroban-guard [scan] <PATH>... [OPTIONS]
+soroban-guard --list-rules
 
 ARGS:
-    <PATH>...            Files or directories to scan (directories are searched recursively)
+    <PATH>...             Files or directories to scan (directories are searched recursively)
 
 OPTIONS:
-    --format <text|json> Output format (default: text)
-    --fail-on <level>    Exit non-zero when a finding at or above this level is present
-                         (low, medium, high, none; default: high)
-    --disable <IDs>      Comma-separated rule identifiers to skip, e.g. SG001,SG005
-    -h, --help           Print help
-    -V, --version        Print version
+    --format <fmt>        Output format: text, json, or sarif (default: text)
+    --fail-on <level>     Exit non-zero when a finding at or above this level is present
+                          (low, medium, high, none; default: high)
+    --disable <IDs>       Comma-separated rule identifiers to skip, e.g. SG001,SG005
+    --exclude <path>      Skip any path containing this substring (repeatable)
+    --baseline <file>     Suppress findings listed in a baseline file
+    --write-baseline <f>  Write current findings to a baseline file and exit 0
+    --list-rules          Print all rules with their default severity and exit
+    -h, --help            Print help
+    -V, --version         Print version
 ```
 
 ### Examples
@@ -58,6 +63,17 @@ soroban-guard contracts/ --format json --fail-on medium
 
 # Ignore the unchecked-arithmetic rule for a single run.
 soroban-guard contracts/ --disable SG002
+
+# Skip vendored code and tests.
+soroban-guard contracts/ --exclude target --exclude tests
+
+# List every available rule.
+soroban-guard --list-rules
+
+# Adopt the tool on a legacy codebase: snapshot current findings, then only
+# fail on new ones.
+soroban-guard contracts/ --write-baseline .soroban-guard-baseline.txt
+soroban-guard contracts/ --baseline .soroban-guard-baseline.txt
 ```
 
 Example text output:
@@ -69,6 +85,62 @@ contracts/token.rs:19:23 MEDIUM  [SG003] `.unwrap` can panic; validate input and
 
 2 finding(s): 1 high, 1 medium, 0 low
 ```
+
+## GitHub Action
+
+```yaml
+- uses: Steller-Base/soroban-guard@main
+  with:
+    path: contracts/
+    fail-on: high
+```
+
+The composite action installs the linter and scans the given path. Extra CLI
+flags can be passed through `args`.
+
+## Docker
+
+```bash
+docker build -t soroban-guard .
+docker run --rm -v "$PWD:/work" -w /work soroban-guard contracts/ --fail-on high
+```
+
+## SARIF / GitHub code scanning
+
+`--format sarif` emits SARIF 2.1.0, which GitHub can ingest into the Security
+tab:
+
+```yaml
+- name: soroban-guard
+  run: cargo run --quiet -- contracts/ --format sarif --fail-on none > soroban-guard.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: soroban-guard.sarif
+```
+
+## Baselines
+
+To roll the linter out on an existing codebase without drowning in legacy
+findings, write a baseline once and commit it:
+
+```bash
+soroban-guard contracts/ --write-baseline .soroban-guard-baseline.txt
+soroban-guard contracts/ --baseline .soroban-guard-baseline.txt --fail-on high
+```
+
+Baseline entries are tab-separated `rule_id`, path, and line number. When code
+moves, previously suppressed findings surface again, as intended.
+
+## pre-commit
+
+The repository ships a [`.pre-commit-config.yaml`](.pre-commit-config.yaml) with
+`cargo fmt`, `cargo clippy`, `cargo test`, and `soroban-guard` hooks.
+
+## Examples
+
+See [`examples/clean`](examples/clean/lib.rs) for a contract that passes with no
+findings and [`examples/vulnerable`](examples/vulnerable/lib.rs) for one that
+triggers several rules.
 
 ## Rules
 

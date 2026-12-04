@@ -74,6 +74,64 @@ pub fn render_json(findings: &[Finding]) -> String {
     )
 }
 
+const INFO_URI: &str = "https://github.com/Steller-Base/soroban-guard";
+
+fn level_for(severity: Severity) -> &'static str {
+    match severity {
+        Severity::High => "error",
+        Severity::Medium => "warning",
+        Severity::Low => "note",
+    }
+}
+
+/// SARIF 2.1.0 report for GitHub code scanning and other consumers.
+pub fn render_sarif(findings: &[Finding]) -> String {
+    use std::collections::BTreeMap;
+    let mut rule_map: BTreeMap<&str, (&str, Severity)> = BTreeMap::new();
+    for finding in findings {
+        rule_map
+            .entry(finding.rule_id)
+            .or_insert((finding.title, finding.severity));
+    }
+
+    let rules: Vec<String> = rule_map
+        .iter()
+        .map(|(id, (title, severity))| {
+            format!(
+                "{{\"id\":\"{}\",\"name\":\"{}\",\"shortDescription\":{{\"text\":\"{}\"}},\"helpUri\":\"{}/blob/main/docs/RULES.md\",\"defaultConfiguration\":{{\"level\":\"{}\"}}}}",
+                escape(id),
+                escape(title),
+                escape(title),
+                INFO_URI,
+                level_for(*severity)
+            )
+        })
+        .collect();
+
+    let results: Vec<String> = findings
+        .iter()
+        .map(|finding| {
+            format!(
+                "{{\"ruleId\":\"{}\",\"level\":\"{}\",\"message\":{{\"text\":\"{}\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\"}},\"region\":{{\"startLine\":{},\"startColumn\":{}}}}}}}]}}",
+                escape(finding.rule_id),
+                level_for(finding.severity),
+                escape(&finding.message),
+                escape(&finding.path),
+                finding.line,
+                finding.column
+            )
+        })
+        .collect();
+
+    format!(
+        "{{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"soroban-guard\",\"informationUri\":\"{}\",\"version\":\"{}\",\"rules\":[{}]}}}},\"results\":[{}]}}]}}",
+        INFO_URI,
+        env!("CARGO_PKG_VERSION"),
+        rules.join(","),
+        results.join(",")
+    )
+}
+
 fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {

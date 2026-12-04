@@ -1,0 +1,31 @@
+name: "soroban-guard"
+description: "Static security linter for Soroban smart contracts on Stellar"
+author: "Steller-Base"
+branding:
+  icon: "shield"
+  color: "purple"
+
+inputs:
+  path:
+    description: "File or directory to scan"
+    required: false
+    default: "."
+  fail-on:
+    description: "Minimum severity that fails the step (low, medium, high, none)"
+    required: false
+    default: "high"
+  args:
+    description: "Additional arguments passed to soroban-guard"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install soroban-guard
+      shell: bash
+      run: cargo install --path "${{ github.action_path }}" --root "$RUNNER_TEMP/soroban-guard" --quiet
+
+    - name: Run soroban-guard
+      shell: bash
+      run: "$RUNNER_TEMP/soroban-guard/bin/soroban-guard" "${{ inputs.path }}" --fail-on "${{ inputs.fail-on }}" ${{ inputs.args }}

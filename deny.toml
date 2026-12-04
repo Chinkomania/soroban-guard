@@ -1,0 +1,22 @@
+# cargo-deny configuration
+# soroban-guard has zero third-party dependencies, so this mainly guards
+# against accidental dependency creep.
+
+[graph]
+targets = []
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[advisories]
+vulnerability = "deny"
+unmaintained = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

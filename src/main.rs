@@ -1,14 +1,19 @@
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use soroban_guard::{report, scan_source, Config, Severity};
+use soroban_guard::{report, rules, scan_source, Config, Finding, Severity};
 
 struct Options {
     paths: Vec<String>,
     format: String,
     fail_on: Option<Severity>,
     disable: Vec<String>,
+    exclude: Vec<String>,
+    baseline: Option<String>,
+    write_baseline: Option<String>,
+    list_rules: bool,
 }
 
 fn main() -> ExitCode {
@@ -28,6 +33,10 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         format: "text".to_string(),
         fail_on: Some(Severity::High),
         disable: Vec::new(),
+        exclude: Vec::new(),
+        baseline: None,
+        write_baseline: None,
+        list_rules: false,
     };
 
     let mut i = 0;
@@ -43,11 +52,14 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 return Ok(ExitCode::SUCCESS);
             }
             "scan" => {}
+            "--list-rules" => options.list_rules = true,
             "--format" => {
                 i += 1;
                 let value = args.get(i).ok_or("--format requires a value")?;
-                if value != "text" && value != "json" {
-                    return Err(format!("unknown format `{value}` (expected text or json)"));
+                if value != "text" && value != "json" && value != "sarif" {
+                    return Err(format!(
+                        "unknown format `{value}` (expected text, json, or sarif)"
+                    ));
                 }
                 options.format = value.clone();
             }
@@ -73,12 +85,32 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                     }
                 }
             }
+            "--exclude" => {
+                i += 1;
+                let value = args.get(i).ok_or("--exclude requires a value")?;
+                options.exclude.push(value.clone());
+            }
+            "--baseline" => {
+                i += 1;
+                let value = args.get(i).ok_or("--baseline requires a value")?;
+                options.baseline = Some(value.clone());
+            }
+            "--write-baseline" => {
+                i += 1;
+                let value = args.get(i).ok_or("--write-baseline requires a value")?;
+                options.write_baseline = Some(value.clone());
+            }
             other if other.starts_with("--") => {
                 return Err(format!("unknown option `{other}` (try --help)"));
             }
             other => options.paths.push(other.to_string()),
         }
         i += 1;
+    }
+
+    if options.list_rules {
+        print_rules();
+        return Ok(ExitCode::SUCCESS);
     }
 
     if options.paths.is_empty() {
@@ -92,7 +124,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
 
     let mut files: Vec<PathBuf> = Vec::new();
     for path in &options.paths {
-        collect_files(Path::new(path), &mut files)?;
+        collect_files(Path::new(path), &options.exclude, &mut files)?;
     }
     if files.is_empty() {
         eprintln!("warning: no .rs files found in the provided paths");
@@ -113,18 +145,31 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             .then(a.column.cmp(&b.column))
     });
 
-    let output = if options.format == "json" {
-        report::render_json(&findings)
-    } else {
-        report::render_text(&findings)
+    if let Some(path) = &options.write_baseline {
+        write_baseline_file(path, &findings)?;
+    }
+
+    if let Some(path) = &options.baseline {
+        let known = load_baseline(path)?;
+        findings.retain(|finding| !known.contains(&baseline_key(finding)));
+    }
+
+    let output = match options.format.as_str() {
+        "json" => report::render_json(&findings),
+        "sarif" => report::render_sarif(&findings),
+        _ => report::render_text(&findings),
     };
     print!("{output}");
     let _ = std::io::stdout().flush();
 
-    let failed = options
-        .fail_on
-        .map(|threshold| findings.iter().any(|finding| finding.severity >= threshold))
-        .unwrap_or(false);
+    let failed = if options.write_baseline.is_some() {
+        false
+    } else {
+        options
+            .fail_on
+            .map(|threshold| findings.iter().any(|finding| finding.severity >= threshold))
+            .unwrap_or(false)
+    };
 
     Ok(if failed {
         ExitCode::from(1)
@@ -133,7 +178,68 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
     })
 }
 
-fn collect_files(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+fn print_rules() {
+    println!("{:<6} {:<7} {}", "ID", "SEVERITY", "TITLE");
+    for meta in rules::catalog() {
+        println!("{:<6} {:<7} {}", meta.id, meta.severity, meta.title);
+    }
+}
+
+fn normalize(path: &str) -> String {
+    path.replace('\\', "/").trim_end_matches('/').to_string()
+}
+
+fn baseline_key(finding: &Finding) -> String {
+    format!(
+        "{}\t{}\t{}",
+        finding.rule_id,
+        normalize(&finding.path),
+        finding.line
+    )
+}
+
+fn load_baseline(path: &str) -> Result<HashSet<String>, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("failed to read baseline {path}: {error}"))?;
+    Ok(text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(normalize)
+        .collect())
+}
+
+fn write_baseline_file(path: &str, findings: &[Finding]) -> Result<(), String> {
+    let mut tokens: Vec<String> = findings.iter().map(baseline_key).collect();
+    tokens.sort();
+    tokens.dedup();
+    let mut content = String::from("# soroban-guard baseline v1\n");
+    for token in &tokens {
+        content.push_str(token);
+        content.push('\n');
+    }
+    std::fs::write(path, content)
+        .map_err(|error| format!("failed to write baseline {path}: {error}"))?;
+    eprintln!(
+        "wrote {} baseline entr{} to {path}",
+        tokens.len(),
+        if tokens.len() == 1 { "y" } else { "ies" }
+    );
+    Ok(())
+}
+
+fn collect_files(path: &Path, excludes: &[String], out: &mut Vec<PathBuf>) -> Result<(), String> {
+    if !excludes.is_empty() {
+        let current = normalize(&path.to_string_lossy());
+        let skip = excludes.iter().any(|exclude| {
+            let exclude = normalize(exclude);
+            !exclude.is_empty() && current.contains(&exclude)
+        });
+        if skip {
+            return Ok(());
+        }
+    }
+
     if path.is_dir() {
         let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
             .map_err(|error| format!("failed to read directory {}: {error}", path.display()))?
@@ -142,7 +248,7 @@ fn collect_files(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
             .collect();
         entries.sort();
         for entry in entries {
-            collect_files(&entry, out)?;
+            collect_files(&entry, excludes, out)?;
         }
     } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
         out.push(path.to_path_buf());
@@ -156,22 +262,30 @@ fn print_help() {
 
 USAGE:
     soroban-guard [scan] <PATH>... [OPTIONS]
+    soroban-guard --list-rules
 
 ARGS:
-    <PATH>...            Files or directories to scan (directories are searched recursively)
+    <PATH>...              Files or directories to scan (directories are searched recursively)
 
 OPTIONS:
-    --format <text|json> Output format (default: text)
-    --fail-on <level>    Exit non-zero when a finding at or above this level is present.
-                         Levels: low, medium, high, none (default: high)
-    --disable <IDs>      Comma-separated rule identifiers to skip, e.g. SG001,SG005
-    -h, --help           Print this help
-    -V, --version        Print the version
+    --format <fmt>         Output format: text, json, or sarif (default: text)
+    --fail-on <level>      Exit non-zero when a finding at or above this level is present.
+                           Levels: low, medium, high, none (default: high)
+    --disable <IDs>        Comma-separated rule identifiers to skip, e.g. SG001,SG005
+    --exclude <path>       Skip any path containing this substring (repeatable)
+    --baseline <file>      Suppress findings listed in a baseline file
+    --write-baseline <file> Write the current findings to a baseline file and exit 0
+    --list-rules           Print all rules with their default severity and exit
+    -h, --help             Print this help
+    -V, --version          Print the version
 
 EXAMPLES:
     soroban-guard contracts/
     soroban-guard contracts/lib.rs --format json --fail-on medium
-    soroban-guard contracts/ --disable SG002",
+    soroban-guard contracts/ --exclude target --exclude tests
+    soroban-guard contracts/ --write-baseline .soroban-guard-baseline.txt
+    soroban-guard contracts/ --baseline .soroban-guard-baseline.txt
+    soroban-guard contracts/ --format sarif > results.sarif",
         version = env!("CARGO_PKG_VERSION")
     );
 }

@@ -77,6 +77,28 @@ fn clean_contract_has_no_findings() {
 }
 
 #[test]
+fn clean_example_has_no_findings() {
+    let path = format!("{}/examples/clean/lib.rs", env!("CARGO_MANIFEST_DIR"));
+    let source = std::fs::read_to_string(path).expect("clean example should exist");
+    let findings = scan_source("examples/clean/lib.rs", &source, &Config::default());
+    assert!(
+        findings.is_empty(),
+        "expected a clean example, got {findings:?}"
+    );
+}
+
+#[test]
+fn vulnerable_example_has_findings() {
+    let path = format!("{}/examples/vulnerable/lib.rs", env!("CARGO_MANIFEST_DIR"));
+    let source = std::fs::read_to_string(path).expect("vulnerable example should exist");
+    let findings = scan_source("examples/vulnerable/lib.rs", &source, &Config::default());
+    assert!(
+        !findings.is_empty(),
+        "expected the vulnerable example to flag issues"
+    );
+}
+
+#[test]
 fn disabling_a_rule_removes_its_findings() {
     let source = fixture("vulnerable_token.rs");
     let mut config = Config::default();

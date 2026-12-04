@@ -17,6 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - SG105 non-ASCII character in code
   - SG106 long encoded string literal
 - `tests/fixtures/malicious_contract.rs` and integration coverage for SG101-SG106.
+- SARIF 2.1.0 output via `--format sarif`.
+- `--list-rules` to print the rule catalog with default severities.
+- `--exclude <path>` to skip vendored or generated directories.
+- Baseline support: `--write-baseline <file>` and `--baseline <file>`.
+- Clean and vulnerable example contracts under `examples/`.
+- Docker image, composite GitHub Action, and pre-commit hooks.
+- `deny.toml`, `rustfmt.toml`, and `clippy.toml` configuration.
+- Robustness tests that feed adversarial and pseudo-random input to the scanner.
+- Coverage (`cargo-llvm-cov`) and tag-driven release workflows.
+- CLI end-to-end tests exercising the compiled binary.
+- `GOVERNANCE.md` and `CONTRIBUTORS.md`.
 
 ## [0.1.0] - 2026-12-04
 
