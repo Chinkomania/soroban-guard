@@ -1,0 +1,122 @@
+# soroban-guard
+
+[![CI](https://github.com/Steller-Base/soroban-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Steller-Base/soroban-guard/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**soroban-guard** is a fast, dependency-free static security linter for
+[Soroban](https://soroban.stellar.org/) smart contracts on the Stellar network.
+Point it at a contract crate and it reports common, dangerous patterns - before
+they reach the chain.
+
+It is written in Rust, has **zero third-party dependencies**, builds in seconds,
+and produces both human-readable and JSON output for CI pipelines.
+
+## Why
+
+Soroban contracts handle real value. A missing authorization check, an unchecked
+integer overflow, or a storage entry that silently expires can drain a contract
+or lock its users out. `soroban-guard` gives maintainers and auditors a fast
+first line of defense that runs on every commit.
+
+## Install
+
+```bash
+cargo install --path .
+```
+
+Or build and run without installing:
+
+```bash
+cargo run -- <PATH>...
+```
+
+## Usage
+
+```text
+soroban-guard [scan] <PATH>... [OPTIONS]
+
+ARGS:
+    <PATH>...            Files or directories to scan (directories are searched recursively)
+
+OPTIONS:
+    --format <text|json> Output format (default: text)
+    --fail-on <level>    Exit non-zero when a finding at or above this level is present
+                         (low, medium, high, none; default: high)
+    --disable <IDs>      Comma-separated rule identifiers to skip, e.g. SG001,SG005
+    -h, --help           Print help
+    -V, --version        Print version
+```
+
+### Examples
+
+```bash
+# Scan an entire contracts directory.
+soroban-guard contracts/
+
+# Machine-readable output for CI, failing on any medium+ finding.
+soroban-guard contracts/ --format json --fail-on medium
+
+# Ignore the unchecked-arithmetic rule for a single run.
+soroban-guard contracts/ --disable SG002
+```
+
+Example text output:
+
+```text
+contracts/token.rs:14:9  HIGH    [SG001] `mint` writes to contract storage but no require_auth call was found in its body
+    |         env.storage().instance().set(&"supply", &total);
+contracts/token.rs:19:23 MEDIUM  [SG003] `.unwrap` can panic; validate input and return a Result instead
+
+2 finding(s): 1 high, 1 medium, 0 low
+```
+
+## Rules
+
+| ID    | Severity | What it catches |
+|-------|----------|-----------------|
+| SG001 | High     | A public contract function writes to storage without `require_auth` |
+| SG002 | Medium   | Bare `+ - *` arithmetic that is not overflow-checked |
+| SG003 | Medium   | `unwrap`/`expect`/`panic!`/`assert!` that can be triggered by input |
+| SG004 | High (secrets) / Medium | Hardcoded Stellar secret seeds, public keys, or hex key material |
+| SG005 | Medium   | Contract storage is written but no `extend_ttl` call is present |
+| SG006 | High     | `unsafe` code inside a contract |
+| SG007 | Low      | `todo!` / `unimplemented!` left in shipping code |
+
+See [`docs/RULES.md`](docs/RULES.md) for details and examples of each rule.
+
+## Library use
+
+The linter is also a library:
+
+```rust
+use soroban_guard::{scan_source, Config};
+
+let source = std::fs::read_to_string("contracts/lib.rs").unwrap();
+let findings = scan_source("contracts/lib.rs", &source, &Config::default());
+for finding in findings {
+    println!("{}:{} {}", finding.line, finding.column, finding.message);
+}
+```
+
+## How it works
+
+`src/scanner.rs` keeps two views of each file: the original source and a
+*masked* copy in which comments and string/char literals are blanked out while
+preserving byte offsets. Rules then match against the masked view to avoid false
+positives, while snippets and hardcoded-key detection read the original. This
+keeps the tool dependency-free and very fast, with no compiler or `syn` needed.
+
+## Contributing
+
+Contributions are welcome! Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+check the open issues labelled `good first issue`. All participants must follow
+our [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
+
+## Security
+
+Please do **not** open a public issue for security problems in this tool. See
+[`SECURITY.md`](SECURITY.md).
+
+## License
+
+MIT - see [`LICENSE`](LICENSE).

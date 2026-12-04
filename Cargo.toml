@@ -1,0 +1,24 @@
+[package]
+name = "soroban-guard"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "Static security linter for Soroban smart contracts on Stellar"
+license = "MIT"
+repository = "https://github.com/Steller-Base/soroban-guard"
+homepage = "https://github.com/Steller-Base/soroban-guard"
+authors = ["Segun Akinola (@Primex-hub)"]
+keywords = ["stellar", "soroban", "security", "linter", "static-analysis"]
+categories = ["command-line-utilities", "development-tools"]
+
+[lib]
+name = "soroban_guard"
+path = "src/lib.rs"
+
+[[bin]]
+name = "soroban-guard"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1

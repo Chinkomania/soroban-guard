@@ -1,0 +1,54 @@
+# Contributing to soroban-guard
+
+Thank you for helping make Soroban contracts safer!
+
+## Local setup
+
+```bash
+cargo build
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+All four commands must pass before a pull request is merged; CI runs them too.
+
+## Project layout
+
+```
+src/
+  scanner.rs        source masking, function discovery, brace matching
+  rules/            one file per rule (SG001 . SG007)
+  report.rs         text and JSON rendering
+  lib.rs            scan_source() entry point
+  main.rs           CLI
+tests/
+  integration.rs    fixture-driven tests
+  fixtures/         vulnerable + clean sample contracts
+docs/RULES.md       rule reference
+```
+
+## Adding a rule
+
+1. Create `src/rules/your_rule.rs` implementing the `Rule` trait.
+2. Register it in `src/rules/mod.rs::registry()`.
+3. Give it the next free `SGxxx` identifier.
+4. Add a vulnerable fixture and a test in `tests/integration.rs`.
+5. Document it in `docs/RULES.md` and the README table.
+
+Rules must not add third-party dependencies - the crate is intentionally
+dependency-free.
+
+## Good first issues
+
+Look for issues labelled `good first issue`. They are scoped to be completed in
+a few hours and include clear acceptance criteria.
+
+## Pull requests
+
+- Keep changes focused and describe the motivation.
+- Add or update tests for any behaviour change.
+- Update documentation when you add a rule or option.
+
+By contributing you agree that your contributions are licensed under the MIT
+License, and you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
