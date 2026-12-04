@@ -179,7 +179,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
 }
 
 fn print_rules() {
-    println!("{:<6} {:<7} {}", "ID", "SEVERITY", "TITLE");
+    println!("ID     SEVERITY TITLE");
     for meta in rules::catalog() {
         println!("{:<6} {:<7} {}", meta.id, meta.severity, meta.title);
     }
