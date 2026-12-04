@@ -50,6 +50,14 @@ fn detects_unfinished_code() {
 }
 
 #[test]
+fn detects_malware_and_suspicious_intent() {
+    let findings = findings_for("malicious_contract.rs");
+    for rule in ["SG101", "SG102", "SG103", "SG104", "SG105", "SG106"] {
+        assert!(has_rule(&findings, rule), "expected {rule} to fire");
+    }
+}
+
+#[test]
 fn clean_contract_has_no_high_findings() {
     let findings = findings_for("clean_token.rs");
     let high: Vec<_> = findings

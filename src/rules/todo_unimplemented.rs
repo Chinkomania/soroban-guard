@@ -4,7 +4,7 @@ use crate::scanner::SourceFile;
 
 const PATTERNS: [&str; 2] = ["todo!", "unimplemented!"];
 
-/// SG007 - placeholders left in shipping contract code.
+/// SG007 – placeholders left in shipping contract code.
 pub struct TodoUnimplemented;
 
 impl Rule for TodoUnimplemented {

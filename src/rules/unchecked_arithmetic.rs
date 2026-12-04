@@ -5,7 +5,7 @@ use crate::scanner::SourceFile;
 const OPERATORS: [&str; 3] = [" + ", " - ", " * "];
 const SAFE_MARKERS: [&str; 3] = ["checked_", "saturating_", "wrapping_"];
 
-/// SG002 - integer arithmetic using bare operators instead of the checked or
+/// SG002 – integer arithmetic using bare operators instead of the checked or
 /// saturating variants, which can overflow and trap the contract.
 pub struct UncheckedArithmetic;
 

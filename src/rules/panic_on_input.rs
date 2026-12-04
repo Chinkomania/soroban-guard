@@ -12,7 +12,7 @@ const PATTERNS: [&str; 7] = [
     "unreachable!",
 ];
 
-/// SG003 - panicking constructs that can be reached from untrusted input and
+/// SG003 – panicking constructs that can be reached from untrusted input and
 /// turn into a denial-of-service vector for the contract.
 pub struct PanicOnInput;
 

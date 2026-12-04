@@ -4,7 +4,7 @@ use crate::scanner::SourceFile;
 
 const PATTERNS: [&str; 4] = ["unsafe {", "unsafe fn", "unsafe impl", "unsafe trait"];
 
-/// SG006 - use of `unsafe` in contract code, which defeats Rust's memory
+/// SG006 – use of `unsafe` in contract code, which defeats Rust's memory
 /// safety guarantees and is rarely justified in Soroban contracts.
 pub struct UnsafeBlock;
 

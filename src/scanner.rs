@@ -1,8 +1,8 @@
 //! Lightweight source utilities used by the rules.
 //!
 //! The scanner keeps two views of every file:
-//! * `original` - the raw source, used for accurate snippets and secrets.
-//! * `masked`   - the same bytes with comments and string/char literals
+//! * `original` – the raw source, used for accurate snippets and secrets.
+//! * `masked`   – the same bytes with comments and string/char literals
 //!   blanked out with spaces. Masking preserves byte offsets, so an index
 //!   found in `masked` is valid in `original`, but braces or keywords that
 //!   appear inside comments or strings can no longer confuse the rules.

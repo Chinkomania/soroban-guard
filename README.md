@@ -5,7 +5,7 @@
 
 **soroban-guard** is a fast, dependency-free static security linter for
 [Soroban](https://soroban.stellar.org/) smart contracts on the Stellar network.
-Point it at a contract crate and it reports common, dangerous patterns - before
+Point it at a contract crate and it reports common, dangerous patterns — before
 they reach the chain.
 
 It is written in Rust, has **zero third-party dependencies**, builds in seconds,
@@ -82,6 +82,20 @@ contracts/token.rs:19:23 MEDIUM  [SG003] `.unwrap` can panic; validate input and
 | SG006 | High     | `unsafe` code inside a contract |
 | SG007 | Low      | `todo!` / `unimplemented!` left in shipping code |
 
+### Malware / suspicious intent
+
+These rules target deliberately malicious or backdoored contracts rather than
+honest mistakes.
+
+| ID    | Severity | What it catches |
+|-------|----------|-----------------|
+| SG101 | High     | Contract can replace its own WASM (`update_current_contract_wasm`) |
+| SG102 | High     | Payment/transfer line with a hardcoded Stellar recipient address |
+| SG103 | Medium   | Obfuscation primitives (`transmute`, `include_bytes!`, raw pointers, …) |
+| SG104 | High     | Host I/O in contract code (`std::process`, sockets, env, …) |
+| SG105 | Medium   | Non-ASCII characters in code (homoglyph/obfuscation) |
+| SG106 | Medium   | Long encoded (hex/base64) string literal that may hide a payload |
+
 See [`docs/RULES.md`](docs/RULES.md) for details and examples of each rule.
 
 ## Library use
@@ -119,4 +133,4 @@ Please do **not** open a public issue for security problems in this tool. See
 
 ## License
 
-MIT - see [`LICENSE`](LICENSE).
+MIT — see [`LICENSE`](LICENSE).

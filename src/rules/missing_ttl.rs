@@ -2,7 +2,7 @@ use crate::model::{Finding, Severity};
 use crate::rules::{make_finding, Rule};
 use crate::scanner::SourceFile;
 
-/// SG005 - a file that writes contract storage has no `extend_ttl` call, so
+/// SG005 – a file that writes contract storage has no `extend_ttl` call, so
 /// entries can expire and the contract can unexpectedly lose state.
 pub struct MissingTtl;
 

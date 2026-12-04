@@ -2,7 +2,7 @@ use crate::model::{Finding, Severity};
 use crate::rules::{make_finding, Rule};
 use crate::scanner::SourceFile;
 
-/// SG004 - string literals that look like Stellar secret seeds, public keys,
+/// SG004 – string literals that look like Stellar secret seeds, public keys,
 /// or 32-byte hex values embedded directly in the source.
 pub struct HardcodedSecret;
 

@@ -4,7 +4,7 @@ use crate::scanner::{find_byte, find_functions, find_matching, SourceFile};
 
 const CONTRACT_IMPL: &str = "#[contractimpl]";
 
-/// SG001 - a public contract entry point writes to storage but never calls
+/// SG001 – a public contract entry point writes to storage but never calls
 /// `require_auth` in its body, so any caller could mutate state.
 pub struct MissingRequireAuth;
 

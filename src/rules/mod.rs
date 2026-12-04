@@ -1,10 +1,16 @@
 use crate::model::{Finding, Severity};
 use crate::scanner::SourceFile;
 
+pub mod encoded_payload;
+pub mod external_io;
+pub mod hardcoded_recipient;
 pub mod hardcoded_secret;
 pub mod missing_require_auth;
 pub mod missing_ttl;
+pub mod obfuscation;
 pub mod panic_on_input;
+pub mod suspicious_unicode;
+pub mod suspicious_upgrade;
 pub mod todo_unimplemented;
 pub mod unchecked_arithmetic;
 pub mod unsafe_block;
@@ -26,6 +32,12 @@ pub fn registry() -> Vec<Box<dyn Rule>> {
         Box::new(missing_ttl::MissingTtl),
         Box::new(unsafe_block::UnsafeBlock),
         Box::new(todo_unimplemented::TodoUnimplemented),
+        Box::new(suspicious_upgrade::SuspiciousUpgrade),
+        Box::new(hardcoded_recipient::HardcodedRecipient),
+        Box::new(obfuscation::Obfuscation),
+        Box::new(external_io::ExternalIo),
+        Box::new(suspicious_unicode::SuspiciousUnicode),
+        Box::new(encoded_payload::EncodedPayload),
     ]
 }
 

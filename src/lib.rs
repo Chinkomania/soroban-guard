@@ -1,4 +1,4 @@
-//! soroban-guard - a dependency-free static security linter for Soroban
+//! soroban-guard – a dependency-free static security linter for Soroban
 //! smart contracts on Stellar.
 //!
 //! The crate exposes [`scan_source`] so the rules can be used from tests,

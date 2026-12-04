@@ -18,7 +18,7 @@ All four commands must pass before a pull request is merged; CI runs them too.
 ```
 src/
   scanner.rs        source masking, function discovery, brace matching
-  rules/            one file per rule (SG001 . SG007)
+  rules/            one file per rule (SG001 … SG007)
   report.rs         text and JSON rendering
   lib.rs            scan_source() entry point
   main.rs           CLI
@@ -36,7 +36,7 @@ docs/RULES.md       rule reference
 4. Add a vulnerable fixture and a test in `tests/integration.rs`.
 5. Document it in `docs/RULES.md` and the README table.
 
-Rules must not add third-party dependencies - the crate is intentionally
+Rules must not add third-party dependencies — the crate is intentionally
 dependency-free.
 
 ## Good first issues
