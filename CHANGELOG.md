@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - CLI end-to-end tests exercising the compiled binary.
 - `GOVERNANCE.md` and `CONTRIBUTORS.md`.
 
+### Fixed
+
+- SG002 now detects arithmetic operators without surrounding spaces (`a+b`)
+  while skipping compound assignments, arrows, comparisons, and ranges.
+- The source masker now skips raw strings (`r#"..."#`, `br#"..."#`) and
+  Unicode/escaped char literals, so rules no longer fire on literal contents.
+- SARIF output now uses relative, forward-slash, percent-encoded URIs with a
+  `%SRCROOT%` base instead of absolute Windows paths.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added

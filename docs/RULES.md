@@ -36,6 +36,8 @@ impl Token {
 
 Integer arithmetic using bare `+`, `-`, or `*` without a `checked_`,
 `saturating_`, or `wrapping_` variant. In release builds this can overflow.
+Operators are matched by token, so `a+b` is reported just like `a + b`;
+compound assignments (`+=`), arrows (`->`), comparisons, and ranges are skipped.
 
 **Triggers**
 

@@ -112,11 +112,11 @@ pub fn render_sarif(findings: &[Finding]) -> String {
         .iter()
         .map(|finding| {
             format!(
-                "{{\"ruleId\":\"{}\",\"level\":\"{}\",\"message\":{{\"text\":\"{}\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\"}},\"region\":{{\"startLine\":{},\"startColumn\":{}}}}}}}]}}",
+                "{{\"ruleId\":\"{}\",\"level\":\"{}\",\"message\":{{\"text\":\"{}\"}},\"locations\":[{{\"physicalLocation\":{{\"artifactLocation\":{{\"uri\":\"{}\",\"uriBaseId\":\"%SRCROOT%\"}},\"region\":{{\"startLine\":{},\"startColumn\":{}}}}}}}]}}",
                 escape(finding.rule_id),
                 level_for(finding.severity),
                 escape(&finding.message),
-                escape(&finding.path),
+                sarif_uri(&finding.path),
                 finding.line,
                 finding.column
             )
@@ -124,12 +124,64 @@ pub fn render_sarif(findings: &[Finding]) -> String {
         .collect();
 
     format!(
-        "{{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"soroban-guard\",\"informationUri\":\"{}\",\"version\":\"{}\",\"rules\":[{}]}}}},\"results\":[{}]}}]}}",
+        "{{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{{\"tool\":{{\"driver\":{{\"name\":\"soroban-guard\",\"informationUri\":\"{}\",\"version\":\"{}\",\"rules\":[{}]}}}},\"originalUriBaseIds\":{{\"%SRCROOT%\":{{\"uri\":\"file:///\"}}}},\"results\":[{}]}}]}}",
         INFO_URI,
         env!("CARGO_PKG_VERSION"),
         rules.join(","),
         results.join(",")
     )
+}
+
+/// Normalise a filesystem path into a SARIF-friendly, relative, forward-slash URI.
+fn sarif_uri(path: &str) -> String {
+    let normalised = path.replace('\\', "/");
+
+    let relative = match std::env::current_dir() {
+        Ok(cwd) => {
+            let cwd = cwd.to_string_lossy().replace('\\', "/");
+            let prefix = format!("{}/", cwd.trim_end_matches('/'));
+            normalised
+                .strip_prefix(&prefix)
+                .map(str::to_string)
+                .unwrap_or(normalised)
+        }
+        Err(_) => normalised,
+    };
+
+    percent_encode_uri_path(&relative)
+}
+
+fn percent_encode_uri_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for &byte in path.as_bytes() {
+        let keep = byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'.'
+                    | b'_'
+                    | b'~'
+                    | b'/'
+                    | b':'
+                    | b'@'
+                    | b'+'
+                    | b','
+                    | b'='
+                    | b'!'
+                    | b'$'
+                    | b'&'
+                    | b'\''
+                    | b'('
+                    | b')'
+                    | b'*'
+                    | b';'
+            );
+        if keep {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 fn escape(value: &str) -> String {

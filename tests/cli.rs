@@ -45,6 +45,32 @@ fn sarif_output_has_expected_shape() {
 }
 
 #[test]
+fn sarif_uses_relative_forward_slash_uris() {
+    let output = bin()
+        .args([
+            vulnerable_fixture().as_str(),
+            "--format",
+            "sarif",
+            "--fail-on",
+            "none",
+        ])
+        .output()
+        .expect("run binary");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("\"uriBaseId\":\"%SRCROOT%\""));
+    assert!(stdout.contains("\"originalUriBaseIds\":{\"%SRCROOT%\""));
+    assert!(
+        stdout.contains("\"uri\":\"tests/fixtures/vulnerable_token.rs\""),
+        "expected relative POSIX uri: {stdout}"
+    );
+    assert!(!stdout.contains("\\\\"), "backslash in SARIF uri: {stdout}");
+    assert!(
+        !stdout.contains("C:"),
+        "drive letter in SARIF uri: {stdout}"
+    );
+}
+
+#[test]
 fn exclude_skips_matching_paths() {
     let output = bin()
         .args([

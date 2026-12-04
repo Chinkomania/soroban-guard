@@ -65,6 +65,13 @@ pub fn mask(src: &str) -> String {
     while i < n {
         let b = bytes[i];
 
+        // Raw string, optionally byte-prefixed (`r"..."`, `r#"..."#`, `br#"..."#`).
+        if let Some(end) = raw_string_end(bytes, i) {
+            mask_bytes(&mut out, bytes, i, end);
+            i = end + 1;
+            continue;
+        }
+
         // Line comment.
         if b == b'/' && i + 1 < n && bytes[i + 1] == b'/' {
             out[i] = b' ';
@@ -123,18 +130,8 @@ pub fn mask(src: &str) -> String {
         }
         // Char literal (but not a lifetime such as `'a`).
         else if b == b'\'' {
-            if i + 2 < n
-                && (bytes[i + 2] == b'\''
-                    || (bytes[i + 1] == b'\\' && i + 3 < n && bytes[i + 3] == b'\''))
-            {
-                let end = if bytes[i + 1] == b'\\' { i + 3 } else { i + 2 };
-                let mut k = i;
-                while k <= end {
-                    if bytes[k] != b'\n' {
-                        out[k] = b' ';
-                    }
-                    k += 1;
-                }
+            if let Some(end) = char_literal_end(bytes, i) {
+                mask_bytes(&mut out, bytes, i, end);
                 i = end + 1;
             } else {
                 i += 1;
@@ -145,6 +142,111 @@ pub fn mask(src: &str) -> String {
     }
 
     String::from_utf8(out).unwrap_or_else(|_| src.to_string())
+}
+
+/// Blank the bytes in `[start, end]`, preserving newlines so byte offsets and
+/// line numbers stay valid.
+fn mask_bytes(out: &mut [u8], bytes: &[u8], start: usize, end: usize) {
+    let mut k = start;
+    while k <= end && k < bytes.len() {
+        if bytes[k] != b'\n' {
+            out[k] = b' ';
+        }
+        k += 1;
+    }
+}
+
+/// If a raw string starts at `i`, return the index of its final character.
+/// Handles `r"..."`, `r#"..."#`, `r##"..."##`, and byte variants (`br#"..."#`).
+fn raw_string_end(bytes: &[u8], i: usize) -> Option<usize> {
+    let n = bytes.len();
+    if i > 0 && is_ident_byte(bytes[i - 1]) {
+        return None;
+    }
+
+    let r = if bytes[i] == b'r' {
+        i
+    } else if bytes[i] == b'b' && i + 1 < n && bytes[i + 1] == b'r' {
+        i + 1
+    } else {
+        return None;
+    };
+
+    let mut j = r + 1;
+    let mut hashes = 0usize;
+    while j < n && bytes[j] == b'#' {
+        hashes += 1;
+        j += 1;
+    }
+    if j >= n || bytes[j] != b'"' {
+        return None;
+    }
+
+    let mut k = j + 1;
+    while k < n {
+        if bytes[k] == b'"' {
+            let mut matched = 0usize;
+            while matched < hashes && k + 1 + matched < n && bytes[k + 1 + matched] == b'#' {
+                matched += 1;
+            }
+            if matched == hashes {
+                return Some(k + hashes);
+            }
+        }
+        k += 1;
+    }
+    None
+}
+
+/// If a char literal starts at `i`, return the index of its closing quote.
+/// Returns `None` for lifetimes (`'a`, `'static`).
+fn char_literal_end(bytes: &[u8], i: usize) -> Option<usize> {
+    let n = bytes.len();
+    if i + 1 >= n {
+        return None;
+    }
+
+    if bytes[i + 1] == b'\\' {
+        let mut j = i + 2;
+        if j >= n {
+            return None;
+        }
+        if bytes[j] == b'u' && j + 1 < n && bytes[j + 1] == b'{' {
+            j += 2;
+            while j < n && bytes[j] != b'}' {
+                j += 1;
+            }
+            if j < n {
+                j += 1;
+            }
+        } else if bytes[j] == b'x' {
+            j += 3;
+        } else {
+            j += 1;
+        }
+        if j < n && bytes[j] == b'\'' {
+            return Some(j);
+        }
+        return None;
+    }
+
+    let width = utf8_width(bytes[i + 1])?;
+    let close = i + 1 + width;
+    if close < n && bytes[close] == b'\'' {
+        Some(close)
+    } else {
+        None
+    }
+}
+
+fn utf8_width(byte: u8) -> Option<usize> {
+    match byte {
+        0x00..=0x7F => Some(1),
+        0xC2..=0xDF => Some(2),
+        0xE0..=0xEF => Some(3),
+        0xF0..=0xF4 => Some(4),
+        _ => None,
+    }
 }
 
 /// Find the byte index of `target` in `[from, end)`.
