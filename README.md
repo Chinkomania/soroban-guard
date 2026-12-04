@@ -47,6 +47,7 @@ OPTIONS:
     --exclude <path>      Skip any path containing this substring (repeatable)
     --baseline <file>     Suppress findings listed in a baseline file
     --write-baseline <f>  Write current findings to a baseline file and exit 0
+    --strict              Fail (exit 2) on unreadable or non-UTF-8 files instead of skipping
     --list-rules          Print all rules with their default severity and exit
     -h, --help            Print help
     -V, --version         Print version

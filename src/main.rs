@@ -14,6 +14,7 @@ struct Options {
     baseline: Option<String>,
     write_baseline: Option<String>,
     list_rules: bool,
+    strict: bool,
 }
 
 fn main() -> ExitCode {
@@ -37,6 +38,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         baseline: None,
         write_baseline: None,
         list_rules: false,
+        strict: false,
     };
 
     let mut i = 0;
@@ -100,6 +102,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 let value = args.get(i).ok_or("--write-baseline requires a value")?;
                 options.write_baseline = Some(value.clone());
             }
+            "--strict" | "--fail-on-read-error" => options.strict = true,
             other if other.starts_with("--") => {
                 return Err(format!("unknown option `{other}` (try --help)"));
             }
@@ -132,8 +135,16 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
 
     let mut findings = Vec::new();
     for file in &files {
-        let source = std::fs::read_to_string(file)
-            .map_err(|error| format!("failed to read {}: {error}", file.display()))?;
+        let source = match std::fs::read_to_string(file) {
+            Ok(source) => source,
+            Err(error) if options.strict => {
+                return Err(format!("failed to read {}: {error}", file.display()));
+            }
+            Err(error) => {
+                eprintln!("warning: skipping {}: {error}", file.display());
+                continue;
+            }
+        };
         let display = file.to_string_lossy().to_string();
         findings.append(&mut scan_source(&display, &source, &config));
     }
@@ -275,6 +286,7 @@ OPTIONS:
     --exclude <path>       Skip any path containing this substring (repeatable)
     --baseline <file>      Suppress findings listed in a baseline file
     --write-baseline <file> Write the current findings to a baseline file and exit 0
+    --strict               Fail (exit 2) on unreadable or non-UTF-8 files instead of skipping
     --list-rules           Print all rules with their default severity and exit
     -h, --help             Print this help
     -V, --version          Print the version

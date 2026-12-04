@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A single non-UTF-8 or unreadable file no longer aborts a directory scan: it is
+  skipped with a warning and the rest of the tree is still scanned. `--strict`
+  restores the old fail-fast behaviour (exit 2).
 - SG002 now detects arithmetic operators without surrounding spaces (`a+b`)
   while skipping compound assignments, arrows, comparisons, and ranges.
 - The source masker now skips raw strings (`r#"..."#`, `br#"..."#`) and

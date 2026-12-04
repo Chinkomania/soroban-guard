@@ -135,3 +135,45 @@ fn default_fail_on_high_exits_nonzero() {
         .expect("run binary");
     assert_eq!(output.status.code(), Some(1));
 }
+
+#[test]
+fn non_utf8_file_is_skipped_unless_strict() {
+    let dir = std::env::temp_dir().join(format!("sg-nonutf8-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    std::fs::write(dir.join("good.rs"), "pub fn f() { unsafe {} }\n").expect("write good.rs");
+    std::fs::write(dir.join("bad.rs"), [0xFFu8, 0xFE, b'\n']).expect("write bad.rs");
+
+    let dir_arg = dir.to_string_lossy().to_string();
+
+    let relaxed = bin()
+        .args([dir_arg.as_str(), "--format", "json", "--fail-on", "none"])
+        .output()
+        .expect("run binary");
+    let stdout = String::from_utf8_lossy(&relaxed.stdout);
+    let stderr = String::from_utf8_lossy(&relaxed.stderr);
+    assert!(
+        relaxed.status.success(),
+        "scan should not abort on a non-UTF-8 file: {stderr}"
+    );
+    assert!(
+        stdout.contains("good.rs") && stdout.contains("\"total\":1"),
+        "good.rs should still be scanned: {stdout}"
+    );
+    assert!(
+        stderr.contains("skipping") && stderr.contains("bad.rs"),
+        "expected skip warning: {stderr}"
+    );
+
+    let strict = bin()
+        .args([dir_arg.as_str(), "--strict", "--fail-on", "none"])
+        .output()
+        .expect("run binary");
+    assert_eq!(
+        strict.status.code(),
+        Some(2),
+        "--strict should fail with exit 2"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
