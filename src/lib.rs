@@ -4,6 +4,8 @@
 //! The crate exposes [`scan_source`] so the rules can be used from tests,
 //! CI, or other tools. The `soroban-guard` binary is a thin wrapper around it.
 
+#![forbid(unsafe_code)]
+
 pub mod model;
 pub mod report;
 pub mod rules;

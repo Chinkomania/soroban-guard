@@ -177,3 +177,63 @@ fn non_utf8_file_is_skipped_unless_strict() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn oversized_file_is_skipped_unless_strict() {
+    let dir = std::env::temp_dir().join(format!("sg-maxbytes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    std::fs::write(dir.join("small.rs"), "pub fn f() { unsafe {} }\n").expect("write small.rs");
+    let mut big = String::from("pub fn g() {}\n// ");
+    big.push_str(&"x".repeat(4096));
+    big.push('\n');
+    std::fs::write(dir.join("big.rs"), big).expect("write big.rs");
+
+    let dir_arg = dir.to_string_lossy().to_string();
+
+    let relaxed = bin()
+        .args([
+            dir_arg.as_str(),
+            "--max-file-bytes",
+            "1024",
+            "--format",
+            "json",
+            "--fail-on",
+            "none",
+        ])
+        .output()
+        .expect("run binary");
+    let stdout = String::from_utf8_lossy(&relaxed.stdout);
+    let stderr = String::from_utf8_lossy(&relaxed.stderr);
+    assert!(
+        relaxed.status.success(),
+        "scan should skip the oversized file: {stderr}"
+    );
+    assert!(
+        stdout.contains("small.rs") && stdout.contains("\"total\":1"),
+        "small.rs should still be scanned: {stdout}"
+    );
+    assert!(
+        stderr.contains("byte limit") && stderr.contains("big.rs"),
+        "expected oversize warning: {stderr}"
+    );
+
+    let strict = bin()
+        .args([
+            dir_arg.as_str(),
+            "--max-file-bytes",
+            "1024",
+            "--strict",
+            "--fail-on",
+            "none",
+        ])
+        .output()
+        .expect("run binary");
+    assert_eq!(
+        strict.status.code(),
+        Some(2),
+        "--strict should fail on an oversized file"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

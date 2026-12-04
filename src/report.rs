@@ -21,14 +21,14 @@ pub fn render_text(findings: &[Finding]) -> String {
     for finding in findings {
         out.push_str(&format!(
             "{}:{}:{}  {:<6}  [{}] {}\n",
-            finding.path,
+            sanitize(&finding.path),
             finding.line,
             finding.column,
             finding.severity.as_str(),
             finding.rule_id,
-            finding.message
+            sanitize(&finding.message)
         ));
-        let snippet = finding.snippet.trim();
+        let snippet = sanitize(finding.snippet.trim());
         if !snippet.is_empty() {
             out.push_str(&format!("    | {snippet}\n"));
         }
@@ -193,9 +193,65 @@ fn escape(value: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
             c => out.push(c),
         }
     }
     out
+}
+
+/// Replace control characters (notably ESC and the C1 ranges) so untrusted
+/// source text cannot inject terminal escape sequences when a report is
+/// printed. Tabs are preserved; everything else in the Unicode `Cc` category
+/// becomes U+FFFD.
+fn sanitize(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        if ch == '\t' {
+            out.push(ch);
+        } else if ch.is_control() {
+            out.push('\u{FFFD}');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finding(snippet: &str, path: &str, message: &str) -> Finding {
+        Finding {
+            rule_id: "SG999",
+            title: "test",
+            severity: Severity::High,
+            path: path.to_string(),
+            line: 1,
+            column: 1,
+            message: message.to_string(),
+            snippet: snippet.to_string(),
+        }
+    }
+
+    #[test]
+    fn text_output_strips_terminal_escape_sequences() {
+        let rendered = render_text(&[finding(
+            "abc\u{1b}[31mdef",
+            "src/\u{1b}]0;pwned\u{7}.rs",
+            "bad \u{9b}2J message",
+        )]);
+        assert!(!rendered.contains('\u{1b}'), "ESC leaked: {rendered:?}");
+        assert!(!rendered.contains('\u{9b}'), "CSI leaked: {rendered:?}");
+        assert!(!rendered.contains('\u{7}'), "BEL leaked: {rendered:?}");
+        assert!(rendered.contains('\u{FFFD}'));
+    }
+
+    #[test]
+    fn json_and_sarif_escape_c1_controls() {
+        assert_eq!(escape("a\u{1b}b"), "a\\u001bb");
+        assert_eq!(escape("a\u{9b}b"), "a\\u009bb");
+        assert_eq!(escape("a\u{7f}b"), "a\\u007fb");
+    }
 }

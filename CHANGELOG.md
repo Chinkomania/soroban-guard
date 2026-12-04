@@ -29,6 +29,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - CLI end-to-end tests exercising the compiled binary.
 - `GOVERNANCE.md` and `CONTRIBUTORS.md`.
 
+### Security
+
+- Documented an internal threat model and code review in
+  `docs/security-review.md` (author-side, not an independent audit).
+- Enforced `#![forbid(unsafe_code)]` across the library and binary.
+- Directory walking no longer follows symlinks or revisits directories, which
+  prevents symlink cycles and scanning outside the requested tree, and uses an
+  explicit stack to avoid call-stack exhaustion on deep trees.
+- Files larger than `--max-file-bytes` (default 2 MiB) are skipped with a
+  warning; `--strict` turns this into an error. This bounds memory and CPU use
+  on hostile input.
+- Text output sanitizes control characters (including ESC/C1) from paths,
+  messages, and snippets, and JSON/SARIF now escape the full Unicode control
+  range, preventing terminal escape-sequence injection.
+
 ### Fixed
 
 - A single non-UTF-8 or unreadable file no longer aborts a directory scan: it is

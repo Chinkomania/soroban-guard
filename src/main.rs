@@ -1,9 +1,13 @@
+#![forbid(unsafe_code)]
+
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use soroban_guard::{report, rules, scan_source, Config, Finding, Severity};
+
+const DEFAULT_MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 struct Options {
     paths: Vec<String>,
@@ -15,6 +19,7 @@ struct Options {
     write_baseline: Option<String>,
     list_rules: bool,
     strict: bool,
+    max_file_bytes: u64,
 }
 
 fn main() -> ExitCode {
@@ -39,6 +44,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         write_baseline: None,
         list_rules: false,
         strict: false,
+        max_file_bytes: DEFAULT_MAX_FILE_BYTES,
     };
 
     let mut i = 0;
@@ -103,6 +109,17 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 options.write_baseline = Some(value.clone());
             }
             "--strict" | "--fail-on-read-error" => options.strict = true,
+            "--max-file-bytes" => {
+                i += 1;
+                let value = args.get(i).ok_or("--max-file-bytes requires a value")?;
+                let bytes = value
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid byte count `{value}`"))?;
+                if bytes == 0 {
+                    return Err("--max-file-bytes must be greater than zero".to_string());
+                }
+                options.max_file_bytes = bytes;
+            }
             other if other.starts_with("--") => {
                 return Err(format!("unknown option `{other}` (try --help)"));
             }
@@ -127,7 +144,12 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
 
     let mut files: Vec<PathBuf> = Vec::new();
     for path in &options.paths {
-        collect_files(Path::new(path), &options.exclude, &mut files)?;
+        collect_files(
+            Path::new(path),
+            &options.exclude,
+            &mut files,
+            options.strict,
+        )?;
     }
     if files.is_empty() {
         eprintln!("warning: no .rs files found in the provided paths");
@@ -135,6 +157,29 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
 
     let mut findings = Vec::new();
     for file in &files {
+        let metadata = match std::fs::metadata(file) {
+            Ok(metadata) => metadata,
+            Err(error) if options.strict => {
+                return Err(format!("failed to inspect {}: {error}", file.display()));
+            }
+            Err(error) => {
+                eprintln!("warning: skipping {}: {error}", file.display());
+                continue;
+            }
+        };
+        if metadata.len() > options.max_file_bytes {
+            let message = format!(
+                "skipping {}: {} bytes exceeds the {} byte limit (raise --max-file-bytes to scan it)",
+                file.display(),
+                metadata.len(),
+                options.max_file_bytes
+            );
+            if options.strict {
+                return Err(message);
+            }
+            eprintln!("warning: {message}");
+            continue;
+        }
         let source = match std::fs::read_to_string(file) {
             Ok(source) => source,
             Err(error) if options.strict => {
@@ -239,30 +284,79 @@ fn write_baseline_file(path: &str, findings: &[Finding]) -> Result<(), String> {
     Ok(())
 }
 
-fn collect_files(path: &Path, excludes: &[String], out: &mut Vec<PathBuf>) -> Result<(), String> {
-    if !excludes.is_empty() {
-        let current = normalize(&path.to_string_lossy());
-        let skip = excludes.iter().any(|exclude| {
-            let exclude = normalize(exclude);
-            !exclude.is_empty() && current.contains(&exclude)
-        });
-        if skip {
-            return Ok(());
-        }
+fn is_excluded(path: &Path, excludes: &[String]) -> bool {
+    if excludes.is_empty() {
+        return false;
     }
+    let current = normalize(&path.to_string_lossy());
+    excludes.iter().any(|exclude| {
+        let exclude = normalize(exclude);
+        !exclude.is_empty() && current.contains(&exclude)
+    })
+}
 
-    if path.is_dir() {
-        let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
-            .map_err(|error| format!("failed to read directory {}: {error}", path.display()))?
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.path())
-            .collect();
-        entries.sort();
-        for entry in entries {
-            collect_files(&entry, excludes, out)?;
+/// Walk `path` iteratively, skipping symlinks and already-visited directories.
+///
+/// Symlinks are not followed: this prevents directory cycles (infinite loops)
+/// and stops a scan from reaching outside the tree the user asked for. An
+/// explicit stack avoids call-stack exhaustion on deeply nested trees.
+fn collect_files(
+    path: &Path,
+    excludes: &[String],
+    out: &mut Vec<PathBuf>,
+    strict: bool,
+) -> Result<(), String> {
+    let mut stack: Vec<PathBuf> = vec![path.to_path_buf()];
+    let mut visited: HashSet<PathBuf> = HashSet::new();
+
+    while let Some(current) = stack.pop() {
+        if is_excluded(&current, excludes) {
+            continue;
         }
-    } else if path.extension().and_then(|ext| ext.to_str()) == Some("rs") {
-        out.push(path.to_path_buf());
+
+        let metadata = match std::fs::symlink_metadata(&current) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                let message = format!("failed to inspect {}: {error}", current.display());
+                if strict {
+                    return Err(message);
+                }
+                eprintln!("warning: {message}");
+                continue;
+            }
+        };
+
+        let file_type = metadata.file_type();
+        if file_type.is_symlink() {
+            eprintln!("warning: skipping symlink {}", current.display());
+        } else if file_type.is_dir() {
+            let canonical = std::fs::canonicalize(&current).unwrap_or_else(|_| current.clone());
+            if !visited.insert(canonical) {
+                continue;
+            }
+            let entries = match std::fs::read_dir(&current) {
+                Ok(entries) => entries,
+                Err(error) => {
+                    let message =
+                        format!("failed to read directory {}: {error}", current.display());
+                    if strict {
+                        return Err(message);
+                    }
+                    eprintln!("warning: {message}");
+                    continue;
+                }
+            };
+            let mut children: Vec<PathBuf> = entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.path())
+                .collect();
+            children.sort();
+            for child in children.into_iter().rev() {
+                stack.push(child);
+            }
+        } else if current.extension().and_then(|ext| ext.to_str()) == Some("rs") {
+            out.push(current);
+        }
     }
     Ok(())
 }
@@ -286,7 +380,8 @@ OPTIONS:
     --exclude <path>       Skip any path containing this substring (repeatable)
     --baseline <file>      Suppress findings listed in a baseline file
     --write-baseline <file> Write the current findings to a baseline file and exit 0
-    --strict               Fail (exit 2) on unreadable or non-UTF-8 files instead of skipping
+    --max-file-bytes <n>   Skip files larger than n bytes (default: 2097152 = 2 MiB)
+    --strict               Fail (exit 2) on unreadable, oversized, or non-UTF-8 files
     --list-rules           Print all rules with their default severity and exit
     -h, --help             Print this help
     -V, --version          Print the version
